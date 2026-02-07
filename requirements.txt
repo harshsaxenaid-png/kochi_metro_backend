@@ -1,0 +1,11 @@
+numpy
+scikit-learn
+scipy
+ortools
+openpyxl
+xlrd
+Werkzeug
+python-dateutil
+Flask
+Flask-CORS
+pandas
