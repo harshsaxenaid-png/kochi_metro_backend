@@ -1,154 +1,229 @@
-# Train Management System API
+# 🚇 Metro Maintenance & Scheduling System
 
-A comprehensive Flask-based API system for train scheduling, priority management, and operational analytics.
+A hybrid system that combines **rule-based safety logic, machine learning, and constraint optimization** to prioritize metro trains for maintenance and generate **feasible, real-world schedules**.
 
-## Features
+---
 
-- **Priority Analysis**: ML-based train priority ranking using Excel data
-- **Schedule Generation**: Optimized train scheduling with constraint satisfaction
-- **Dashboard Analytics**: Real-time operational metrics and alerts
-- **Maintenance Management**: Hub-based maintenance scheduling
-- **What-If Simulation**: Test schedule changes before implementation
-- **Performance Reports**: Detailed analytics and trend analysis
-- **Export Capabilities**: Schedule export in multiple formats
+# 🎯 Problem
 
-## Quick Start
+Metro operations require two key decisions:
 
-1. **Install Dependencies**
-   \`\`\`bash
-   pip install -r requirements.txt
-   \`\`\`
+1. **Which trains need maintenance first?**
+2. **How to assign trips without violating constraints?**
 
-2. **Start the System**
-   \`\`\`bash
-   chmod +x start_servers.sh
-   ./start_servers.sh
-   \`\`\`
+This system solves both together — ensuring decisions are **safe, data-driven, and executable**.
 
-3. **Access Services**
-   - Main API: http://localhost:5000
-   - Documentation: http://localhost:5001
+---
 
-## API Endpoints
+# 🧠 System Flow
 
-### Core Operations
-- `GET /api/health` - Health check
-- `GET /api/dashboard` - Dashboard overview
-- `POST /api/priority/analyze` - Analyze train priorities
-- `POST /api/schedule/generate` - Generate optimized schedule
+```text
+Excel Data → Priority Engine → Ranked Trains → Scheduling Engine → Final Schedule
+```
 
-### Train Management
-- `GET /api/trains` - List all trains
-- `GET /api/trains/{train_id}` - Get train details
-- `GET /api/maintenance/hub` - Maintenance hub status
+---
 
-### Analytics & Simulation
-- `POST /api/simulation/what-if` - Run what-if scenarios
-- `GET /api/reports/performance` - Performance analytics
-- `GET /api/notifications` - System alerts
+# 🔴 1. Priority Engine (Safety + ML + Distance)
 
-### Data Export
-- `GET /api/export/schedule` - Export schedule (JSON/CSV/Excel)
+### 🛑 Step 1: Safety Override (Hard Rules)
 
-## Usage Examples
+If any of the following:
 
-### 1. Analyze Train Priorities
-\`\`\`bash
-curl -X POST -F "file=@train_data.xlsx" http://localhost:5000/api/priority/analyze
-\`\`\`
+* Fitness invalid
+* Critical severity + high critical jobs
+* Near expiry
 
-### 2. Generate Schedule
-\`\`\`bash
-curl -X POST -H "Content-Type: application/json" \
-  -d '{"maintenance_slots": 4}' \
-  http://localhost:5000/api/schedule/generate
-\`\`\`
+👉 Train is **automatically assigned highest priority**
 
-### 3. Get Dashboard Data
-\`\`\`bash
-curl http://localhost:5000/api/dashboard
-\`\`\`
+> Safety is never left to ML.
 
-### 4. Run What-If Simulation
-\`\`\`bash
-curl -X POST -H "Content-Type: application/json" \
-  -d '{"scenario_name": "Route Test", "changes": {"type": "route_change"}}' \
-  http://localhost:5000/api/simulation/what-if
-\`\`\`
+---
 
-## Data Flow
+### 🤖 Step 2: ML-Based Urgency Scoring
 
-1. **Upload Excel** → Priority Analysis → Train Rankings
-2. **Priority Data** → Schedule Generation → Optimized Schedule
-3. **Schedule** → Dashboard → Real-time Monitoring
-4. **Changes** → What-If Simulation → Impact Analysis
+A proxy target (pseudo-label) is created:
 
-## Architecture
+```text
+urgency =
+0.35×critical_jobs +
+0.25×breakdowns +
+0.15×inverse(expiry) +
+0.15×cleaning_delay +
+0.10×km_run
+```
 
-\`\`\`
-┌─────────────────┐    ┌──────────────────┐    ┌─────────────────┐
-│   Frontend      │    │   Flask API      │    │   Algorithms    │
-│   Dashboard     │◄──►│   (app.py)       │◄──►│   - Priority    │
-│                 │    │                  │    │   - Scheduler   │
-└─────────────────┘    └──────────────────┘    └─────────────────┘
-                              │
-                              ▼
-                       ┌──────────────────┐
-                       │   Data Storage   │
-                       │   - JSON Files   │
-                       │   - Excel Data   │
-                       └──────────────────┘
-\`\`\`
+Models used:
 
-## Configuration
+* Linear / Ridge / Lasso
+* Random Forest / Gradient Boosting
+* XGBoost / LightGBM
 
-Key settings in `app.py`:
-- `MAX_CONTENT_LENGTH`: File upload limit (16MB)
-- `NUM_TRAINS`: Total trains in system (25)
-- `HUB_STOPS`: Maintenance hub stations
-- `STATION_ORDER`: Linear route definition
+Model selection based on:
 
-## Error Handling
+* R², Spearman, Pearson
 
-All endpoints return consistent error responses:
-\`\`\`json
-{
-  "error": "Error type",
-  "message": "Detailed description",
-  "timestamp": "2025-01-17T10:30:00Z"
-}
-\`\`\`
+👉 ML learns **relative urgency patterns** from operational data.
 
-## Development
+---
 
-### Adding New Endpoints
-1. Add route handler in `app.py`
-2. Update documentation in `api_documentation.py`
-3. Add utility functions in `utils.py`
+### 🚇 Step 3: Distance-Based Adjustment (**Key Insight**)
 
-### Testing
-\`\`\`bash
-# Health check
-curl http://localhost:5000/api/health
+```text
+final_score = urgency_score − 0.1 × distance_from_hub
+```
 
-# Get all trains
-curl http://localhost:5000/api/trains
+👉 Trains closer to maintenance hubs are preferred
+👉 Ensures decisions are **operationally feasible**, not just optimal on paper
 
-# Get specific train
-curl http://localhost:5000/api/trains/Train_1
-\`\`\`
+> Distance is a secondary factor — it refines, not overrides urgency.
 
-## Production Deployment
+---
 
-1. **Security**: Add authentication (JWT/API keys)
-2. **Database**: Replace JSON files with proper database
-3. **Caching**: Add Redis for performance
-4. **Monitoring**: Add logging and metrics
-5. **Load Balancing**: Use Gunicorn + Nginx
+### 🔴 Step 4: Safety Boost
 
-## Support
+All safety-critical trains are pushed above others:
 
-For issues or questions:
-- Check the API documentation at http://localhost:5001
-- Review logs in the console output
-- Ensure all dependencies are installed correctly
+```text
+priority_score = max_score + 1
+```
+
+---
+
+### 🔢 Output
+
+* Final priority ranking (Rank 1 = highest urgency)
+* Multi-sheet Excel handled via weighted aggregation
+
+---
+
+# ⚙️ 2. Scheduling Engine (Constraint Optimization)
+
+### 🎯 Goal
+
+Assign trips to trains while satisfying real-world constraints.
+
+---
+
+## 🔹 Constraints Modeled
+
+* 🚫 No overlapping trips
+* 🔁 Route continuity (time + travel feasibility)
+* 🔧 Maintenance trains end at hub stations
+* 📦 Every trip assigned exactly once
+* ⚖️ Load balancing across trains
+
+---
+
+## 🔹 Objective
+
+```text
+Minimize maximum trips assigned to any train
+```
+
+👉 Ensures balanced workload and efficient utilization
+
+---
+
+## 🔹 Solver
+
+* Google OR-Tools (CP-SAT)
+
+---
+
+## 🔹 Key Behavior
+
+* Uses priority output to identify **worst-ranked trains**
+* Selects them for maintenance based on available slots
+* Generates a **valid schedule under constraints**
+
+---
+
+# 🔗 3. Integration (Core Strength)
+
+```text
+Priority Engine → decides WHAT is urgent
+Scheduler → decides HOW to execute it
+```
+
+* High-risk trains identified using safety + ML + distance
+* Scheduler ensures these decisions are **feasible in real operations**
+
+👉 This creates a **decision + execution system**, not just a model
+
+---
+
+# 📡 4. Core API Endpoints
+
+### Priority
+
+* `POST /api/priority/analyze` → run priority analysis
+* `GET /api/priority/current` → fetch latest priorities
+
+### Scheduling
+
+* `POST /api/schedule/generate` → generate schedule
+* `GET /api/schedule/current` → fetch schedule
+
+### Trains
+
+* `GET /api/trains` → list all trains with status
+* `GET /api/trains/{train_id}` → detailed train info
+* `GET /api/trains/running` → running trains at a given time
+
+### Maintenance
+
+* `GET /api/maintenance/hub` → hub-level maintenance status
+* `GET /api/maintenance/recommendations` → suggested maintenance order
+
+---
+
+# 🏗️ 5. Architecture
+
+```text
+Client / API Calls
+        ↓
+Flask API Layer (app.py)
+        ↓
+Core Engines:
+   - Priority Engine (ML + Rules)
+   - Scheduling Engine (OR-Tools)
+        ↓
+Data Layer:
+   - Excel (input)
+   - JSON (outputs)
+```
+
+---
+
+# 🔄 6. Execution Flow
+
+1. Load Excel data
+2. Run priority analysis
+3. Rank trains (safety + ML + distance)
+4. Select worst-ranked trains for maintenance
+5. Generate schedule under constraints
+6. Validate and return results via API
+
+---
+
+# 🚀 Tech Stack
+
+* Python, Flask
+* Pandas, NumPy
+* Scikit-learn
+* XGBoost / LightGBM
+* Google OR-Tools
+
+---
+
+# ⚠️ Limitations
+
+* Uses pseudo-labeling (no real maintenance ground truth)
+* Does not model stochastic delays or unexpected failures
+
+---
+
+# 💡 One-Line Summary
+
+> Hybrid system combining safety rules, ML-based prioritization, and constraint optimization to generate practical metro maintenance schedules.
+
